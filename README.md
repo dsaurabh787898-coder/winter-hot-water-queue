@@ -1,94 +1,58 @@
 # Garam Pani Queue
 
-Hot-water slot booking for hostels & PGs so nobody wakes up at 6:45 AM to an ice-cold geyser.
+A hot-water slot booking app for hostels and PGs. In winter everyone wants the 7 AM geyser slot, so this keeps the queue fair without people fighting outside the bathroom door.
 
-## Architecture
-- **Frontend**: Static HTML/CSS/JS (`frontend/`) hosted on AWS Amplify Hosting, polling `/board` every 3s with server-offset countdowns.
-- **API Gateway HTTP API**: CORS-enabled HTTP API routing all 10 REST endpoints to a single Python 3.12 router Lambda (`src/api.py`).
-- **Business Logic**: Pure Python rules engine (`src/rules.py`) enforcing daily quotas, rolling 7-day Prime Passes, Thanda Mode, waitlist priority, and 5 geyser states.
-- **Storage**: Single-table DynamoDB (`QueueTable`) with on-demand capacity, conditional puts to prevent double-booking, TTL auto-cleanup, and one GSI (`GSI1`) for user quotas.
-- **No-Show Automation**: Standard AWS Step Functions workflow (`BookingTimerStateMachine`) waits until `slot_start + grace`, checks status via `src/workflow.py`, and atomically releases no-shows to promote the fairest waitlisted resident.
-- **Theme & Controls**: Includes a persisted Dark/Light mode pill toggle (nav + mobile menu, synced with OS preference) and keyboard-accessible animated segmented controls coupled with a live fire-and-snow canvas.
+## How it works
 
-## Run modes
+- Create a hostel to get a 6-character join code, or join one with your name and room number.
+- Book 15-minute slots for today or tomorrow (6–10 AM and 6–9 PM IST).
+- **Fairness limits**: max 2 slots a day, max 1 prime slot (6:30–9:00 AM) a day, and 3 Prime Passes per rolling 7 days.
+- **No-shows & strikes**: cancelling less than 30 minutes before your slot or missing check-in gives 1 strike. Two strikes in 7 days puts you in **Thanda Mode** (no prime slots for 48 hours).
+- **Waitlist**: if a slot is full, join the waitlist. When someone cancels or misses their grace window, the person with the fewest prime slots used that week gets promoted automatically.
+- **Hot handoff**: tap "Switch ON geyser" to start the heat timer, and tap "I'm out" when done so the next resident knows the tank is still hot.
+- Includes a dark/light mode toggle (saved in `localStorage`) and a live board that updates across browser tabs.
 
-1. **(a) Local engine (used for the live demo — no backend servers)**
-   - Configured via `API_URL: "local"` (or `""`) in `frontend/config.js`, running `frontend/engine.js` directly in the browser with `localStorage`, per-tab `sessionStorage` tokens, `BroadcastChannel` multi-tab sync, and a 1s in-engine no-show scheduler (45s grace in demo mode).
-   - Hosted as a static site on **one AWS service**: drag-and-drop `garam-pani-frontend.zip` into **AWS Amplify Hosting** (or upload `frontend/` to **Amazon S3 Static Website Hosting** if Amplify is blocked).
-   - **Limitation**: Mode (a) has no shared backend server, so residents in different tabs of the same browser see each other live, while users on different devices do not share state.
+## Run locally
 
-2. **(b) Full AWS serverless (ready in `template.yaml`)**
-   - Deploy `template.yaml` (API Gateway HTTP API + Lambda + DynamoDB + Step Functions) once account/org SCP restrictions on those services are lifted, then point `frontend/config.js` `API_URL` at the deployed `ApiUrl` output.
+No build step or backend server is needed. `frontend/config.js` is set to `"local"`, so everything runs in the browser using `frontend/engine.js` (`localStorage` for hostel data, `sessionStorage` per tab for your resident token, and `BroadcastChannel` to sync across tabs).
 
-Run local engine tests with Node.js:
+Start any static server from the repo root:
+
+```bash
+python3 -m http.server 8080
+```
+
+Then open `http://localhost:8080/frontend/` in two tabs to test different residents on the same board.
+
+> Note: Since there is no shared backend server in local mode, people on different devices won't see each other's bookings.
+
+## Try the demo (`?demo=1`)
+
+Open `http://localhost:8080/frontend/?demo=1` (or append `?demo=1` to your hosted URL):
+
+1. Create a hostel or join one.
+2. Click **Seed hostel** in the Judge Demo panel to load 8 residents, heating/hot-handoff geysers, and a near-expiry booking.
+3. Wait about 45 seconds — Rohan's slot expires, he drops into **Thanda Club**, and Aman moves up from the waitlist automatically.
+4. Use **Create near-expiry booking** to test the 45-second auto-release yourself.
+
+## Deploy static site
+
+Upload the contents of `frontend/` directly to an **Amazon S3** static website bucket, or zip `frontend/` and drop it into **AWS Amplify Hosting**:
+
+```bash
+cd frontend && zip -r ../garam-pani-frontend.zip . && cd ..
+```
+
+## Tests
+
+Run the engine test suite with Node.js:
 
 ```bash
 node tests/engine.test.mjs
 ```
 
-## Deploy Backend (Local or AWS CloudShell)
+## Repo layout
 
-If SAM CLI is not installed (e.g. in a fresh environment):
-
-```bash
-pip install aws-sam-cli
-```
-
-Build and deploy the serverless stack:
-
-```bash
-sam build
-sam deploy --guided
-```
-
-Accept the defaults when prompted (confirm IAM role creation and `ApiFunction` / `WorkflowFunction` deployment). Copy the **`ApiUrl`** output printed at the end of `sam deploy`.
-
-## Configure & Deploy Frontend (Amplify Hosting)
-
-1. Open `frontend/config.js` and replace `API_URL` with your deployed `ApiUrl` (no trailing slash):
-
-   ```js
-   window.GARAM_PANI_CONFIG = {
-     API_URL: "https://xxxxxxxxxx.execute-api.ap-south-1.amazonaws.com",
-   };
-   ```
-
-2. Zip the contents of `frontend/` (so `index.html` is at the root of the zip):
-
-   ```bash
-   cd frontend && zip -r ../garam-pani-frontend.zip . && cd ..
-   ```
-
-3. Open **AWS Amplify Hosting** in the AWS Console -> **Create new app** -> **Deploy without Git** -> drag-and-drop `garam-pani-frontend.zip` and deploy.
-
-## Smoke Test (`curl`)
-
-Replace `API_URL` with your deployed endpoint:
-
-```bash
-API_URL="https://xxxxxxxxxx.execute-api.ap-south-1.amazonaws.com"
-
-# 1. Create hostel and capture join_code
-CREATE_RES=$(curl -sS -X POST "$API_URL/hostels" \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Hostel 4 - Himgiri"}')
-echo "$CREATE_RES"
-JOIN_CODE=$(echo "$CREATE_RES" | python3 -c "import sys,json; print(json.load(sys.stdin)['join_code'])")
-
-# 2. Join hostel and capture Bearer token
-JOIN_RES=$(curl -sS -X POST "$API_URL/join" \
-  -H "Content-Type: application/json" \
-  -d "{\"join_code\":\"$JOIN_CODE\",\"name\":\"Aarav\",\"room\":\"204\"}")
-TOKEN=$(echo "$JOIN_RES" | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
-
-# 3. Fetch live board
-curl -sS "$API_URL/board" -H "Authorization: Bearer $TOKEN" | python3 -m json.tool | head -n 30
-```
-
-## 60-Second Judge Demo Flow
-
-1. Open your Amplify URL with `?demo=1` appended (e.g. `https://main.xxxx.amplifyapp.com/?demo=1`).
-2. Create a hostel (or join an existing one) to land on `#app` Live Board.
-3. Click **Seed hostel** in the Judge Demo Controls panel — this loads 8 hostel residents, sets `Geyser A` to `STAYING_HOT`, `Geyser B` to `HEATING`, and schedules near-expiry bookings (`DEMO_GRACE_SECONDS=45`).
-4. Watch the live countdown rings and wait ~45 seconds: Step Functions automatically marks Rohan's 7:00 AM slot as `NO_SHOW`, updates **Thanda Club**, promotes **Aman** (fewest prime slots used) from the waitlist, and posts the update to **Hostel Charcha** without a page reload.
-5. Click **Create near-expiry booking** or book any free slot to test **Switch ON Geyser**, **"Garam pani aa gaya!"** confetti, and **I'm out, geyser free**.
+- `frontend/` — static HTML, CSS, and JS (`engine.js` handles all rules, storage, and the 1-second no-show timer)
+- `tests/` — plain Node tests for quotas, strikes, waitlist promotion, and geyser states
+- `template.yaml` and `src/` — unused right now (kept from the original AWS Lambda/DynamoDB/Step Functions setup if we ever switch back to a backend)
