@@ -1,0 +1,297 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Garam Pani Queue - Serverless hot-water slot booking for hostels & PGs
+
+Parameters:
+  DemoGraceSeconds:
+    Type: Number
+    Default: 45
+    Description: Grace period in seconds when hostel is in demo mode
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 15
+    MemorySize: 256
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref QueueTable
+        DEMO_GRACE_SECONDS: !Ref DemoGraceSeconds
+
+Resources:
+  QueueTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  WorkflowFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: workflow.lambda_handler
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-booking-timer"
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:Query
+              Resource:
+                - !GetAtt QueueTable.Arn
+                - !Sub "${QueueTable.Arn}/index/GSI1"
+            - Effect: Allow
+              Action:
+                - states:StartExecution
+              Resource: !Sub "arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-booking-timer"
+
+  StatesExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeWorkflowLambda
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt WorkflowFunction.Arn
+
+  BookingTimerStateMachine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: !Sub "${AWS::StackName}-booking-timer"
+      StateMachineType: STANDARD
+      RoleArn: !GetAtt StatesExecutionRole.Arn
+      DefinitionSubstitutions:
+        WorkflowLambdaArn: !GetAtt WorkflowFunction.Arn
+      DefinitionString: |-
+        {
+          "Comment": "Per-booking grace expiry timer: auto-release no-shows and promote waitlist",
+          "StartAt": "WaitUntilGraceExpiry",
+          "States": {
+            "WaitUntilGraceExpiry": {
+              "Type": "Wait",
+              "TimestampPath": "$.grace_until",
+              "Next": "CheckStatus"
+            },
+            "CheckStatus": {
+              "Type": "Task",
+              "Resource": "${WorkflowLambdaArn}",
+              "Parameters": {
+                "action": "check_status",
+                "hostel_id.$": "$.hostel_id",
+                "booking_sk.$": "$.booking_sk",
+                "booking_id.$": "$.booking_id"
+              },
+              "ResultPath": "$.check_result",
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Lambda.ServiceException",
+                    "Lambda.AWSLambdaException",
+                    "Lambda.SdkClientException",
+                    "Lambda.TooManyRequestsException"
+                  ],
+                  "IntervalSeconds": 2,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0
+                }
+              ],
+              "Next": "IsStillBooked"
+            },
+            "IsStillBooked": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.check_result.still_booked",
+                  "BooleanEquals": true,
+                  "Next": "MarkNoShowAndPromote"
+                }
+              ],
+              "Default": "Done"
+            },
+            "MarkNoShowAndPromote": {
+              "Type": "Task",
+              "Resource": "${WorkflowLambdaArn}",
+              "Parameters": {
+                "action": "mark_noshow_and_promote",
+                "hostel_id.$": "$.hostel_id",
+                "booking_sk.$": "$.booking_sk",
+                "booking_id.$": "$.booking_id"
+              },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Lambda.ServiceException",
+                    "Lambda.AWSLambdaException",
+                    "Lambda.SdkClientException",
+                    "Lambda.TooManyRequestsException"
+                  ],
+                  "IntervalSeconds": 2,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2.0
+                }
+              ],
+              "End": true
+            },
+            "Done": {
+              "Type": "Succeed"
+            }
+          }
+        }
+
+  GaramPaniApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+        MaxAge: 86400
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: api.lambda_handler
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !Ref BookingTimerStateMachine
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:Query
+                - dynamodb:BatchWriteItem
+              Resource:
+                - !GetAtt QueueTable.Arn
+                - !Sub "${QueueTable.Arn}/index/GSI1"
+            - Effect: Allow
+              Action:
+                - states:StartExecution
+              Resource: !Ref BookingTimerStateMachine
+      Events:
+        CreateHostel:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GaramPaniApi
+            Path: /hostels
+            Method: POST
+        JoinHostel:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GaramPaniApi
+            Path: /join
+            Method: POST
+        GetBoard:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GaramPaniApi
+            Path: /board
+            Method: GET
+        BookSlot:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GaramPaniApi
+            Path: /book
+            Method: POST
+        CancelBooking:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GaramPaniApi
+            Path: /cancel
+            Method: POST
+        CheckInBooking:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GaramPaniApi
+            Path: /checkin
+            Method: POST
+        DoneBooking:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GaramPaniApi
+            Path: /done
+            Method: POST
+        JoinWaitlist:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GaramPaniApi
+            Path: /waitlist
+            Method: POST
+        LeaveWaitlist:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GaramPaniApi
+            Path: /waitlist/leave
+            Method: POST
+        DemoSeed:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref GaramPaniApi
+            Path: /demo/seed
+            Method: POST
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API endpoint URL (put this in frontend/config.js)
+    Value: !Sub "https://${GaramPaniApi}.execute-api.${AWS::Region}.amazonaws.com"
+  TableName:
+    Description: DynamoDB single table name
+    Value: !Ref QueueTable
+  StateMachineArn:
+    Description: Step Functions booking timer state machine ARN
+    Value: !Ref BookingTimerStateMachine
