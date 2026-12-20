@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <title>Garam Pani Queue — Hot Water, Without the Fight</title>
+  <script>
+    (function () {
+      var theme = "dark";
+      try {
+        var saved = localStorage.getItem("garam_pani_theme");
+        if (saved === "light" || saved === "dark") {
+          theme = saved;
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+          theme = "light";
+        }
+      } catch (e) {}
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23070b14'/%3E%3Cpath d='M32 10c7 11 16 19 16 30a16 16 0 1 1-32 0c0-11 9-19 16-30z' fill='%23ff7a1a'/%3E%3Cpath d='M32 24c4 6 8 10 8 16a8 8 0 1 1-16 0c0-6 4-10 8-16z' fill='%23ffbe5c'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="atmosphere-canvas" aria-hidden="true"></canvas>
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <div id="network-banner" class="network-banner hidden" role="alert">
+    <span id="network-banner-text">Connection lost. Trying to reach the geyser room...</span>
+    <button id="btn-retry-network" class="btn btn-sm btn-warm" type="button">Retry</button>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- STICKY TOP NAV -->
+  <header id="site-nav" class="site-nav">
+    <div class="container nav-inner">
+      <a href="#hero" class="nav-brand" aria-label="Garam Pani Queue Home">
+        <svg class="brand-mark" width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect width="32" height="32" rx="9" fill="#111827" stroke="rgba(255,255,255,0.14)" />
+          <path d="M16 6c4.2 6.4 9 11 9 16.2a9 9 0 1 1-18 0C7 17 11.8 12.4 16 6Z" fill="url(#gpGrad)" />
+          <path d="M16 14c2.1 3.2 4.5 5.6 4.5 8.2a4.5 4.5 0 1 1-9 0c0-2.6 2.4-5 4.5-8.2Z" fill="#ffd89b" />
+          <defs>
+            <linearGradient id="gpGrad" x1="7" y1="6" x2="25" y2="29" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#ff7a1a" />
+              <stop offset="1" stop-color="#ff4d2e" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <span class="brand-name">Garam Pani</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#hero" class="nav-link" data-nav="home">Home</a>
+        <a href="#how-it-works" class="nav-link">How it works</a>
+        <a href="#fairness" class="nav-link">Fairness</a>
+        <a href="#app" class="nav-link">Live board</a>
+        <a href="?demo=1#app" class="nav-link" id="nav-demo-link">Demo</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="theme-toggle-nav" class="theme-toggle" type="button" role="button" aria-pressed="false" aria-label="Toggle dark or light theme">
+          <span class="theme-track">
+            <span class="theme-stars" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="theme-clouds" aria-hidden="true"><i></i><i></i></span>
+            <span class="theme-thumb" aria-hidden="true">
+              <span class="thumb-sun"></span>
+              <span class="thumb-moon"></span>
+            </span>
+          </span>
+        </button>
+        <a href="#app" class="btn btn-cta btn-sm nav-cta">Enter the Queue</a>
+        <button id="nav-toggle" class="nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="mobile-nav-menu">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-nav-menu" class="mobile-nav-menu hidden">
+      <a href="#hero" class="mobile-nav-link" data-nav="home">Home</a>
+      <a href="#how-it-works" class="mobile-nav-link">How it works</a>
+      <a href="#fairness" class="mobile-nav-link">Fairness</a>
+      <a href="#app" class="mobile-nav-link">Live board</a>
+      <a href="?demo=1#app" class="mobile-nav-link">Demo</a>
+      <div class="mobile-theme-row">
+        <span class="mobile-theme-label">Theme</span>
+        <button id="theme-toggle-mobile" class="theme-toggle" type="button" role="button" aria-pressed="false" aria-label="Toggle dark or light theme">
+          <span class="theme-track">
+            <span class="theme-stars" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="theme-clouds" aria-hidden="true"><i></i><i></i></span>
+            <span class="theme-thumb" aria-hidden="true">
+              <span class="thumb-sun"></span>
+              <span class="thumb-moon"></span>
+            </span>
+          </span>
+        </button>
+      </div>
+      <a href="#app" class="btn btn-cta btn-block mobile-nav-cta">Enter the Queue</a>
+    </div>
+  </header>
+
+  <!-- HERO -->
+  <section id="hero" class="hero">
+    <canvas id="hero-fluid-canvas" aria-hidden="true"></canvas>
+    <div class="hero-scrim" aria-hidden="true"></div>
+
+    <div class="container hero-inner">
+      <div class="hero-copy">
+        <p class="hero-overline">
+          <span class="overline-line" aria-hidden="true"></span>
+          WINTER HOT-WATER OPS
+        </p>
+        <h1 class="hero-headline">Hot water,<br />without the fight.</h1>
+        <p class="hero-lead">
+          Forty hostelers, three geysers, and one freezing 7 AM rush. Reserve 15-minute slots, auto-release no-shows, and pass the hot tank straight to your wingie.
+        </p>
+        <div class="hero-actions">
+          <a href="#app" class="btn btn-cta btn-lg">Enter the Queue</a>
+          <a href="#how-it-works" class="hero-text-link">See how it works <span aria-hidden="true">&gt;</span></a>
+        </div>
+      </div>
+
+      <!-- FLOATING MINI GEYSER THERMOMETER WIDGET -->
+      <div class="hero-widget-wrap" data-parallax="0.08">
+        <div id="hero-mini-widget" class="mini-geyser-card" data-demo-state="HEATING" aria-label="Live geyser preview widget">
+          <div class="mini-card-head">
+            <span class="mini-card-title">Geyser A • Ground</span>
+            <span id="hero-widget-badge" class="mini-badge">HEATING</span>
+          </div>
+
+          <div class="mini-card-body">
+            <div class="mini-thermo" aria-hidden="true">
+              <div class="mini-steam">
+                <span></span><span></span><span></span>
+              </div>
+              <div class="mini-thermo-tube">
+                <div id="hero-widget-fill" class="mini-thermo-fill"></div>
+              </div>
+              <div class="mini-thermo-bulb"></div>
+            </div>
+
+            <div class="mini-readout">
+              <div class="mini-countdown-label" id="hero-widget-caption">READY IN</div>
+              <div class="mini-countdown-val" id="hero-widget-timer">06:42</div>
+              <div class="mini-progress-track">
+                <div id="hero-widget-bar" class="mini-progress-bar"></div>
+              </div>
+              <p class="mini-status-note" id="hero-widget-note">Aarav (Rm 204) switched ON • Next: Priya 7:15 AM</p>
+            </div>
+          </div>
+
+          <div class="mini-card-foot">
+            <span class="mini-dot-cold">COLD</span>
+            <span class="mini-arrow" aria-hidden="true">&rarr;</span>
+            <span class="mini-dot-heat">HEATING</span>
+            <span class="mini-arrow" aria-hidden="true">&rarr;</span>
+            <span class="mini-dot-hot">HOT</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OVERLAPPING ELEVATED WHITE CARD -->
+  <section id="how-it-works" class="overlap-section">
+    <div class="container">
+      <div class="overlap-card reveal-up">
+        <header class="section-intro">
+          <h2 class="section-title-dark">
+            Fair showers <span class="text-hot">deliver results</span>
+          </h2>
+          <div class="accent-divider" aria-hidden="true"></div>
+          <p class="section-sub-dark">
+            No more knocking on locked doors at 6:55 AM or finding the tank ice-cold after someone slept through their alarm.
+          </p>
+        </header>
+
+        <div class="pillars-grid">
+          <article class="pillar-card glow-card reveal-up" style="--delay: 0ms">
+            <div class="pillar-icon" aria-hidden="true">
+              <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+                <rect x="7" y="10" width="28" height="28" rx="6" stroke="#1e293b" stroke-width="2" />
+                <path d="M7 18h28M15 7v6M27 7v6" stroke="#1e293b" stroke-width="2" stroke-linecap="round" />
+                <circle cx="35" cy="34" r="8" fill="#fff" stroke="#ff7a1a" stroke-width="2" />
+                <path d="M35 30v4l2.5 1.8" stroke="#ff7a1a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M15 26h10M15 31h6" stroke="#6cc8ff" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </div>
+            <h3>Book a slot</h3>
+            <p>Lock a 15-minute slot for today or tomorrow across any floor's geyser. Full? Join the smart waitlist.</p>
+          </article>
+
+          <article class="pillar-card glow-card reveal-up" style="--delay: 90ms">
+            <div class="pillar-icon" aria-hidden="true">
+              <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+                <circle cx="24" cy="25" r="15" stroke="#1e293b" stroke-width="2" />
+                <path d="M20 7h8M24 7v3" stroke="#1e293b" stroke-width="2" stroke-linecap="round" />
+                <path d="M24 18v7l5 3" stroke="#ff7a1a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M36 12l4-3m-1 7h5" stroke="#6cc8ff" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </div>
+            <h3>Auto no-show release</h3>
+            <p>Miss the 10-minute grace window and AWS Step Functions drops the hammer, promoting the next fair resident.</p>
+          </article>
+
+          <article class="pillar-card glow-card reveal-up" style="--delay: 180ms">
+            <div class="pillar-icon" aria-hidden="true">
+              <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+                <rect x="11" y="8" width="12" height="28" rx="6" stroke="#1e293b" stroke-width="2" />
+                <circle cx="17" cy="30" r="3" fill="#ff7a1a" />
+                <path d="M17 17v10" stroke="#ff7a1a" stroke-width="2.2" stroke-linecap="round" />
+                <path d="M29 22c2.5-2.5 2.5-5.5 0-8M35 24c3-3 3-7 0-10" stroke="#6cc8ff" stroke-width="2" stroke-linecap="round" />
+                <path d="M28 33h12m-4-4l4 4-4 4" stroke="#1e293b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <h3>Hot handoff</h3>
+            <p>Tap "I'm out" when you finish so the geyser stays marked hot for 20 minutes — zero re-heating wait.</p>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CENTERED DETAILS & COUNT-UP STATS -->
+  <section id="details" class="details-section">
+    <div class="container details-inner reveal-up">
+      <h2 class="section-title-dark">It's all in the details</h2>
+      <p class="section-sub-dark">
+        Engineered for peak winter mornings — fast check-ins, rolling Prime Passes, and transparent accountability that keeps every floor moving.
+      </p>
+
+      <div class="stats-grid">
+        <div class="stat-item">
+          <div class="stat-number"><span class="count-up" data-target="15">0</span></div>
+          <div class="stat-caption">Minute slots</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-number"><span class="count-up" data-target="3">0</span></div>
+          <div class="stat-caption">Prime Passes / week</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-number"><span class="count-up" data-target="45">0</span>s</div>
+          <div class="stat-caption">Demo auto-release</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-number"><span class="count-up" data-target="0">0</span></div>
+          <div class="stat-caption">Morning arguments</div>
+        </div>
+      </div>
+
+      <a href="#app" class="btn btn-cta btn-lg btn-with-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M13 2L4 14h7l-1 8 10-12h-7l0-8Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+        </svg>
+        Enter the Queue
+      </a>
+    </div>
+  </section>
+
+  <!-- LIGHT-GREY ALTERNATING NUMBERED ROWS -->
+  <section id="fairness" class="features-section">
+    <div class="container features-stack">
+
+      <!-- ROW 1 -->
+      <article class="feature-row reveal-left">
+        <div class="feature-copy">
+          <div class="feature-heading-wrap">
+            <span class="feature-num" aria-hidden="true">1</span>
+            <h3>Pick your slot</h3>
+          </div>
+          <p>
+            Browse morning (6–10 AM) and evening (6–9 PM) windows across every geyser. Peak 6:30–9:00 AM slots carry a prime badge so everyone gets a fair shot before 8 AM lectures.
+          </p>
+          <div class="tag-row">
+            <span class="feature-tag">Prime slots</span>
+            <span class="feature-tag">Today/Tomorrow</span>
+            <span class="feature-tag">Waitlist</span>
+          </div>
+        </div>
+
+        <div class="feature-art float-art" aria-hidden="true">
+          <svg viewBox="0 0 320 240" fill="none" class="svg-illus">
+            <circle cx="48" cy="46" r="18" stroke="#6cc8ff" stroke-width="1.5" stroke-dasharray="4 4" />
+            <path d="M254 196l10-8 10 8 10-8" stroke="#ff7a1a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <!-- Geyser Tank -->
+            <rect x="74" y="42" width="110" height="148" rx="18" fill="#ffffff" stroke="#1e293b" stroke-width="2.5" />
+            <path d="M104 190v18M154 190v18" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round" />
+            <rect x="94" y="64" width="70" height="24" rx="6" fill="#f6f7fa" stroke="#cbd5e1" stroke-width="1.5" />
+            <circle cx="110" cy="76" r="4" fill="#ff7a1a" />
+            <path d="M122 76h30" stroke="#1e293b" stroke-width="2" stroke-linecap="round" />
+            <path d="M100 120c14-12 28-12 42 0" stroke="#6cc8ff" stroke-width="2.5" stroke-linecap="round" />
+            <path d="M100 138c14-12 28-12 42 0" stroke="#ff7a1a" stroke-width="2.5" stroke-linecap="round" />
+            <!-- Clock Card -->
+            <circle cx="218" cy="118" r="52" fill="#ffffff" stroke="#1e293b" stroke-width="2.5" />
+            <circle cx="218" cy="118" r="40" stroke="#e2e8f0" stroke-width="1.5" />
+            <path d="M218 88v30l20 12" stroke="#ff7a1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="218" cy="118" r="4" fill="#1e293b" />
+          </svg>
+        </div>
+      </article>
+
+      <!-- ROW 2 -->
+      <article class="feature-row feature-row-reverse reveal-right">
+        <div class="feature-copy">
+          <div class="feature-heading-wrap">
+            <span class="feature-num" aria-hidden="true">2</span>
+            <h3>Switch ON, get hot</h3>
+          </div>
+          <p>
+            Check in up to 10 minutes before your slot to start the heating timer. Follow the live countdown ring, get a toast the moment water turns hot, and hand off residual heat when you step out.
+          </p>
+          <div class="tag-row">
+            <span class="feature-tag">Heat timer</span>
+            <span class="feature-tag">Hot handoff</span>
+            <span class="feature-tag">Live countdown</span>
+          </div>
+        </div>
+
+        <div class="feature-art float-art" aria-hidden="true">
+          <svg viewBox="0 0 320 240" fill="none" class="svg-illus">
+            <path d="M38 188l10-8 10 8 10-8" stroke="#6cc8ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="268" cy="48" r="14" stroke="#ff7a1a" stroke-width="1.5" stroke-dasharray="3 4" />
+            <!-- Wall Switch -->
+            <rect x="64" y="62" width="112" height="120" rx="16" fill="#ffffff" stroke="#1e293b" stroke-width="2.5" />
+            <rect x="92" y="88" width="56" height="68" rx="10" fill="#f6f7fa" stroke="#1e293b" stroke-width="2" />
+            <rect x="102" y="96" width="36" height="24" rx="5" fill="#ff7a1a" />
+            <circle cx="120" cy="140" r="4" fill="#1e293b" />
+            <!-- Thermometer -->
+            <rect x="206" y="42" width="44" height="132" rx="22" fill="#ffffff" stroke="#1e293b" stroke-width="2.5" />
+            <circle cx="228" cy="168" r="24" fill="#ffffff" stroke="#1e293b" stroke-width="2.5" />
+            <circle cx="228" cy="168" r="14" fill="#ff7a1a" />
+            <rect x="222" y="76" width="12" height="84" rx="6" fill="#ff7a1a" />
+            <path d="M258 76h12M258 100h18M258 124h12" stroke="#6cc8ff" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+        </div>
+      </article>
+
+      <!-- ROW 3 -->
+      <article class="feature-row reveal-left">
+        <div class="feature-copy">
+          <div class="feature-heading-wrap">
+            <span class="feature-num" aria-hidden="true">3</span>
+            <h3>Fair for everyone</h3>
+          </div>
+          <p>
+            One prime slot a day, three Prime Passes per rolling week, and free cancellations 30+ minutes ahead. Two strikes trigger 48-hour Thanda Mode, while punctual residents climb Garam Gang.
+          </p>
+          <div class="tag-row">
+            <span class="feature-tag">Prime Passes</span>
+            <span class="feature-tag">Strikes</span>
+            <span class="feature-tag">Thanda Mode</span>
+            <span class="feature-tag">Garam Gang</span>
+          </div>
+        </div>
+
+        <div class="feature-art float-art" aria-hidden="true">
+          <svg viewBox="0 0 320 240" fill="none" class="svg-illus">
+            <circle cx="62" cy="54" r="16" stroke="#ff7a1a" stroke-width="1.5" stroke-dasharray="4 4" />
+            <path d="M250 198l10-8 10 8 10-8" stroke="#6cc8ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <!-- Scoreboard Card -->
+            <rect x="116" y="46" width="150" height="142" rx="16" fill="#ffffff" stroke="#1e293b" stroke-width="2.5" />
+            <path d="M138 78h66M138 112h82M138 146h54" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round" />
+            <rect x="220" y="70" width="28" height="16" rx="8" fill="#ff7a1a" />
+            <rect x="228" y="104" width="20" height="16" rx="8" fill="#6cc8ff" />
+            <rect x="210" y="138" width="38" height="16" rx="8" fill="#e2e8f0" />
+            <!-- Shield -->
+            <path d="M96 92l42 16v34c0 28-18 46-42 56-24-10-42-28-42-56v-34l42-16Z" fill="#ffffff" stroke="#1e293b" stroke-width="2.5" stroke-linejoin="round" />
+            <path d="M80 142l11 11 22-24" stroke="#ff7a1a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- DARK LIVE BOARD APP SECTION -->
+  <section id="app" class="app-section">
+    <div class="container">
+      <header class="app-section-head reveal-up">
+        <p class="hero-overline app-overline">
+          <span class="overline-line" aria-hidden="true"></span>
+          REAL-TIME QUEUE
+        </p>
+        <h2 class="app-section-title">Live board</h2>
+        <p class="app-section-sub">
+          Join your wing with a 6-character code or spin up a new hostel board in seconds.
+        </p>
+      </header>
+
+      <!-- LANDING (CREATE / JOIN CARD) -->
+      <main id="landing-view" class="landing-view">
+        <section class="hero-card">
+          <div class="auth-tabs seg-control" role="tablist" aria-label="Hostel entry options">
+            <button id="tab-join" class="auth-tab seg-option active" role="tab" aria-selected="true" type="button">Join with Code</button>
+            <button id="tab-create" class="auth-tab seg-option" role="tab" aria-selected="false" type="button">Create Hostel</button>
+          </div>
+
+          <form id="form-join" class="auth-form" novalidate>
+            <div class="field">
+              <label for="join-code">6-Char Hostel Code</label>
+              <input id="join-code" name="join_code" type="text" maxlength="6" autocomplete="off" placeholder="e.g. W7K9P2" required />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="join-name">Your Name</label>
+                <input id="join-name" name="name" type="text" maxlength="40" placeholder="Aarav" required />
+              </div>
+              <div class="field">
+                <label for="join-room">Room No.</label>
+                <input id="join-room" name="room" type="text" maxlength="20" placeholder="204" required />
+              </div>
+            </div>
+            <button id="btn-join-submit" class="btn btn-warm btn-lg btn-block" type="submit">
+              Enter the Queue
+            </button>
+          </form>
+
+          <form id="form-create" class="auth-form hidden" novalidate>
+            <div class="field">
+              <label for="create-hostel-name">Hostel / PG Name</label>
+              <input id="create-hostel-name" name="hostel_name" type="text" maxlength="60" placeholder="Hostel 4 - Himgiri" required />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="create-name">Your Name</label>
+                <input id="create-name" name="name" type="text" maxlength="40" placeholder="Aarav" required />
+              </div>
+              <div class="field">
+                <label for="create-room">Room No.</label>
+                <input id="create-room" name="room" type="text" maxlength="20" placeholder="204" required />
+              </div>
+            </div>
+            <button id="btn-create-submit" class="btn btn-warm btn-lg btn-block" type="submit">
+              Create Hostel &amp; Open Board
+            </button>
+          </form>
+
+          <div class="hero-pills">
+            <span class="pill">15-min slots</span>
+            <span class="pill">3 Prime Passes/wk</span>
+            <span class="pill">Auto no-show release</span>
+            <span class="pill">Hot handoff timer</span>
+          </div>
+        </section>
+      </main>
+
+      <!-- BOARD SCREEN -->
+      <div id="board-view" class="board-view hidden">
+        <header class="topbar glass">
+          <div class="topbar-left">
+            <div class="brand-row">
+              <span class="brand-dot" aria-hidden="true">●</span>
+              <h1 id="hostel-name" class="hostel-title">Hostel Queue</h1>
+              <button id="hostel-code-btn" class="code-chip" type="button" title="Copy join code">
+                CODE: <strong id="hostel-code">------</strong>
+              </button>
+              <span id="demo-badge" class="demo-badge hidden">DEMO 45s</span>
+            </div>
+            <p id="user-greeting" class="greeting">Loading resident profile...</p>
+          </div>
+
+          <div class="topbar-stats">
+            <div class="stat-pill" title="Prime Passes left in rolling 7 days">
+              <span class="stat-label">Prime Passes</span>
+              <strong id="stat-passes" class="stat-value">3/3</strong>
+            </div>
+            <div class="stat-pill" title="Late cancel or no-show strikes in 7 days">
+              <span class="stat-label">Strikes</span>
+              <strong id="stat-strikes" class="stat-value">0/2</strong>
+            </div>
+            <div class="stat-pill stat-pill-warm" title="Reliability Score (+1 on-time, -2 no-show)">
+              <span class="stat-label">Score</span>
+              <strong id="stat-score" class="stat-value">0</strong>
+            </div>
+            <button id="btn-logout" class="btn btn-ghost btn-sm" type="button" title="Switch hostel or resident">
+              Leave
+            </button>
+          </div>
+        </header>
+
+        <div id="thanda-banner" class="thanda-banner hidden" role="status">
+          <span><strong>Thanda Mode Active:</strong> 2 strikes in 7 days — prime slots (6:30–9:00 AM) locked until <strong id="thanda-until-text"></strong>. Non-prime slots are still open!</span>
+        </div>
+
+        <section id="demo-panel" class="demo-panel hidden" aria-label="Judge demo controls">
+          <div class="demo-info">
+            <strong>Judge Demo Controls</strong>
+            <span id="demo-status-text">Load 8 fake residents + near-expiry bookings (auto-releases in ~45s).</span>
+          </div>
+          <div class="demo-actions">
+            <button id="btn-demo-seed" class="btn btn-warm btn-sm" type="button">Seed hostel</button>
+            <button id="btn-demo-expiry" class="btn btn-ice btn-sm" type="button">Create near-expiry booking</button>
+          </div>
+        </section>
+
+        <div id="board-skeleton" class="skeleton-wrap">
+          <div class="skeleton-grid">
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+          </div>
+          <div class="skeleton-table"></div>
+        </div>
+
+        <div id="board-content" class="board-content hidden">
+          <section aria-label="Live geyser status">
+            <div class="section-head">
+              <h2>Live Geysers</h2>
+              <span id="live-sync-label" class="sync-pill">● Live</span>
+            </div>
+            <div id="geysers-grid" class="geysers-grid"></div>
+          </section>
+
+          <div class="board-main">
+            <section class="timeline-card" aria-label="Slot booking timeline">
+              <div class="timeline-header">
+                <div class="seg-group seg-control" role="tablist" aria-label="Select date">
+                  <button id="date-tab-today" class="seg-btn seg-option active" role="tab" aria-selected="true" type="button">Today</button>
+                  <button id="date-tab-tomorrow" class="seg-btn seg-option" role="tab" aria-selected="false" type="button">Tomorrow</button>
+                </div>
+                <div class="seg-group seg-control" role="tablist" aria-label="Select time window">
+                  <button id="period-tab-morning" class="seg-btn seg-option active" role="tab" aria-selected="true" type="button">Morning 6–10</button>
+                  <button id="period-tab-evening" class="seg-btn seg-option" role="tab" aria-selected="false" type="button">Evening 6–9</button>
+                </div>
+              </div>
+
+              <div class="legend-row">
+                <span class="legend-item"><i class="dot dot-free"></i>Free</span>
+                <span class="legend-item"><i class="dot dot-mine"></i>Mine</span>
+                <span class="legend-item"><i class="dot dot-taken"></i>Taken</span>
+                <span class="legend-item">Prime (6:30–9:00)</span>
+                <span class="legend-item" id="quota-daily-text">Today: 0/2 slots</span>
+              </div>
+
+              <div id="slots-container" class="slots-container"></div>
+            </section>
+
+            <aside class="side-column">
+              <section class="card-panel" aria-label="Live hostel feed">
+                <div class="section-head">
+                  <h2>Hostel Charcha</h2>
+                  <span class="muted-small">Last 15 events</span>
+                </div>
+                <ul id="events-list" class="events-list"></ul>
+              </section>
+
+              <section class="card-panel" aria-label="Leaderboards">
+                <div class="lb-head">
+                  <h2>Leaderboards</h2>
+                  <div class="seg-group seg-sm seg-control" role="tablist" aria-label="Leaderboard tabs">
+                    <button id="lb-tab-garam" class="seg-btn seg-option active" role="tab" aria-selected="true" type="button">Garam Gang</button>
+                    <button id="lb-tab-thanda" class="seg-btn seg-option" role="tab" aria-selected="false" type="button">Thanda Club</button>
+                  </div>
+                </div>
+                <ol id="leaderboard-list" class="leaderboard-list"></ol>
+              </section>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand-name">Garam Pani Queue</span>
+        <p class="footer-copy">Built for cold winter mornings, hostel corridors, and zero bathroom-door drama.</p>
+      </div>
+      <div class="aws-strip">
+        <span class="aws-label">Built on AWS</span>
+        <div class="aws-pills">
+          <span class="aws-pill">Lambda</span>
+          <span class="aws-pill">API Gateway</span>
+          <span class="aws-pill">DynamoDB</span>
+          <span class="aws-pill">Step Functions</span>
+          <span class="aws-pill">Amplify</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- STICKY MY NEXT SLOT BAR -->
+  <aside id="my-slot-sticky" class="sticky-slot glass hidden" aria-label="My next geyser slot">
+    <div class="sticky-info">
+      <div class="sticky-badges">
+        <span id="sticky-status-pill" class="status-pill">BOOKED</span>
+        <span id="sticky-countdown" class="sticky-timer">--:--</span>
+      </div>
+      <div id="sticky-title" class="sticky-title">7:00 AM • Geyser A - Ground</div>
+      <div id="sticky-sub" class="sticky-sub">Check-in opens 10 mins before slot</div>
+    </div>
+    <div class="sticky-actions">
+      <button id="btn-sticky-details" class="btn btn-ghost btn-sm" type="button">Options</button>
+      <button id="btn-sticky-action" class="btn btn-warm" type="button">Switch ON Geyser</button>
+    </div>
+  </aside>
+
+  <!-- SLOT BOTTOM SHEET -->
+  <div id="slot-sheet" class="sheet-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div id="sheet-backdrop" class="sheet-backdrop"></div>
+    <div class="sheet-panel glass">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-top">
+        <div>
+          <div class="sheet-tags">
+            <span id="sheet-geyser" class="sheet-geyser-tag">Geyser A</span>
+            <span id="sheet-prime-tag" class="prime-tag hidden">PRIME</span>
+          </div>
+          <h3 id="sheet-title" class="sheet-title">7:00 AM – 7:15 AM</h3>
+        </div>
+        <button id="sheet-close" class="btn-icon" type="button" aria-label="Close slot options">✕</button>
+      </div>
+      <p id="sheet-desc" class="sheet-desc"></p>
+      <p id="sheet-meta" class="sheet-meta"></p>
+      <div id="sheet-actions" class="sheet-actions"></div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+  <script src="landing.js"></script>
+  <script src="atmosphere.js"></script>
+</body>
+</html>
